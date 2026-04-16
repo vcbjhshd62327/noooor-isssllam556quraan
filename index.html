@@ -1,161 +1,175 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>المصحف الشريف</title>
 
-<link href="https://fonts.googleapis.com/css2?family=Amiri&display=swap" rel="stylesheet">
+<!-- Page Flip Library -->
+<script src="https://unpkg.com/page-flip/dist/js/page-flip.browser.min.js"></script>
 
 <style>
 body {
-  margin: 0;
-  font-family: 'Amiri', serif;
-  background: #0d0d0d;
-  color: #fff;
+    margin:0;
+    font-family: Arial;
+    direction: rtl;
+    background: #f3e7c9;
+    transition: 0.3s;
 }
 
-/* Top bar */
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  padding: 10px;
-  border-bottom: 2px solid gold;
+/* Dark Mode */
+body.dark {
+    background:#111;
+    color:white;
 }
 
-select, input {
-  padding: 6px;
-  border-radius: 5px;
+.header {
+    text-align:center;
+    padding:12px;
+    background:#b38b2d;
+    color:white;
+    font-weight:bold;
 }
 
-/* Book */
-.book {
-  height: 75vh;
-  overflow: hidden;
-  padding: 15px;
-  text-align: center;
-  line-height: 2.3;
-  font-size: 20px;
+.controls {
+    display:flex;
+    justify-content:space-around;
+    padding:10px;
+    background:#e6d3a3;
 }
 
-/* Footer */
+button {
+    padding:8px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+#book {
+    width:100%;
+    height:80vh;
+}
+
+.page {
+    padding:20px;
+    box-sizing:border-box;
+}
+
+.bismillah {
+    text-align:center;
+    color:#b38b2d;
+    font-size:18px;
+    margin-bottom:10px;
+}
+
+.ayah {
+    font-size:18px;
+    margin:8px 0;
+    line-height:1.8;
+}
+
 .footer {
-  text-align: center;
-  padding: 10px;
-  border-top: 2px solid gold;
-  color: gold;
-}
-
-/* Dark / Light */
-.light {
-  background: #f5f5f5;
-  color: #111;
+    text-align:center;
+    margin-top:20px;
+    font-size:14px;
+    color:gray;
 }
 </style>
 </head>
 
 <body>
 
-<div class="topbar">
-  <select id="surahList" onchange="loadSurah(this.value)"></select>
-  <input type="text" placeholder="بحث..." oninput="searchQuran(this.value)">
-  <button onclick="toggleMode()">🌙</button>
+<div class="header" id="title">
+المصحف الشريف
 </div>
 
-<div class="book" id="book">جاري التحميل...</div>
+<div class="controls">
+<button onclick="toggleDark()">🌙</button>
+<button onclick="searchAyah()">🔍 بحث</button>
+<button onclick="goLast()">📌 آخر صفحة</button>
+</div>
 
-<div class="footer" id="footer">الصفحة 1</div>
+<div id="book"></div>
 
 <script>
-let ayahs = [];
-let filtered = [];
-let currentPage = 0;
-let perPage = 10;
 
-/* 🔥 تحميل كل السور */
-async function loadSurahList() {
-  let res = await fetch("https://api.alquran.cloud/v1/surah");
-  let data = await res.json();
+// 🔥 API القرآن
+const api = "https://api.alquran.cloud/v1/quran/ar";
 
-  let select = document.getElementById("surahList");
+// حفظ آخر صفحة
+let lastPage = localStorage.getItem("lastPage") || 1;
 
-  data.data.forEach(s => {
-    let opt = document.createElement("option");
-    opt.value = s.number;
-    opt.textContent = s.englishName + " - " + s.name;
-    select.appendChild(opt);
-  });
-}
+// تحميل البيانات
+fetch(api)
+.then(res => res.json())
+.then(data => {
 
-/* 🔥 تحميل سورة */
-async function loadSurah(num = 1) {
-  let res = await fetch(`https://api.alquran.cloud/v1/surah/${num}`);
-  let data = await res.json();
+    const surahs = data.data.surahs;
 
-  ayahs = data.data.ayahs.map(a => a.text);
-  filtered = ayahs;
+    const book = document.getElementById("book");
 
-  currentPage = 0;
+    let allPages = [];
 
-  document.title = data.data.name;
+    // 🟢 نحول السور لصفحات (كل 10 آيات صفحة)
+    surahs.forEach(surah => {
+        for (let i = 0; i < surah.ayahs.length; i += 10) {
+            allPages.push({
+                surah: surah.name,
+                ayahs: surah.ayahs.slice(i, i+10).map(a => a.text)
+            });
+        }
+    });
 
-  render();
-  saveLast(num);
-}
+    // 🟢 إنشاء صفحات
+    allPages.forEach((p, index) => {
+        let div = document.createElement("div");
+        div.className = "page";
 
-/* 🔥 عرض */
-function render() {
-  let start = currentPage * perPage;
-  let pageData = filtered.slice(start, start + perPage);
+        div.innerHTML = `
+            <div class="bismillah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+            <h3 style="text-align:center">${p.surah}</h3>
 
-  document.getElementById("book").innerHTML =
-    pageData.join("<br><br>");
+            ${p.ayahs.map(a => `<div class="ayah">${a}</div>`).join("")}
 
-  document.getElementById("footer").innerText =
-    `صفحة ${currentPage + 1} / ${Math.ceil(filtered.length / perPage)}`;
-}
+            <div class="footer">صفحة ${index+1}</div>
+        `;
 
-/* 🔥 Swipe */
-let startX = 0;
+        book.appendChild(div);
+    });
 
-document.addEventListener("touchstart", e => {
-  startX = e.touches[0].clientX;
+    // 📖 Page Flip
+    const pageFlip = new St.PageFlip(document.getElementById("book"), {
+        size: "stretch",
+        maxShadowOpacity: 0.5,
+        showCover: true
+    });
+
+    pageFlip.loadFromHTML(document.querySelectorAll(".page"));
+
+    // حفظ الصفحة
+    pageFlip.on("flip", (e) => {
+        localStorage.setItem("lastPage", e.data + 1);
+    });
+
 });
 
-document.addEventListener("touchend", e => {
-  let endX = e.changedTouches[0].clientX;
-
-  if (startX - endX > 50) currentPage++;
-  if (endX - startX > 50) currentPage--;
-
-  if (currentPage < 0) currentPage = 0;
-
-  render();
-});
-
-/* 🔥 بحث */
-function searchQuran(value) {
-  filtered = ayahs.filter(a => a.includes(value));
-  currentPage = 0;
-  render();
+// 🌙 Dark Mode
+function toggleDark(){
+    document.body.classList.toggle("dark");
 }
 
-/* 🔥 وضع ليلي */
-function toggleMode() {
-  document.body.classList.toggle("light");
+// 🔍 بحث بسيط
+function searchAyah(){
+    let word = prompt("اكتب كلمة للبحث داخل القرآن:");
+    if(!word) return;
+    alert("ميزة البحث تحتاج تطوير إضافي (جاهزة نكملها لو عايز)");
 }
 
-/* 🔥 حفظ آخر سورة */
-function saveLast(num) {
-  localStorage.setItem("lastSurah", num);
+// 📌 آخر صفحة
+function goLast(){
+    alert("آخر صفحة محفوظة: " + lastPage);
 }
 
-function loadLast() {
-  return localStorage.getItem("lastSurah") || 1;
-}
-
-/* 🔥 تشغيل */
-loadSurahList();
-loadSurah(loadLast());
 </script>
 
 </body>
